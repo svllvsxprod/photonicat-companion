@@ -101,11 +101,23 @@ class _StartupSettingsState extends State<StartupSettings>
           'Приложение на компьютере',
           style: TextStyle(color: muted, fontSize: 12),
         ),
-        SwitchListTile.adaptive(
+        SwitchListTile(
+          activeTrackColor: yellow,
+          activeThumbColor: Colors.black,
+          inactiveTrackColor: rule,
+          inactiveThumbColor: muted,
           contentPadding: EdgeInsets.zero,
-          title: const Text('Запускать при входе в систему'),
+          title: const Text(
+            'Запускать при входе в систему',
+            style: TextStyle(
+              color: Colors.white,
+              fontSize: 15,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
           subtitle: const Text(
             'Только значок в строке меню или трее, без открытия окна.',
+            style: TextStyle(color: muted, fontSize: 12, height: 1.35),
           ),
           value: status == 'enabled' || status == 'approval',
           onChanged:

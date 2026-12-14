@@ -14,6 +14,26 @@ class _WifiVpnPanelState extends State<WifiVpnPanel> {
   RouterController get router => widget.router;
   bool applying = false;
   bool get enabled => router.connected && !router.commandBusy && !applying;
+
+  String primaryProfile(Map radio) {
+    final vpn = router.vpn;
+    final engine = vpn?['active'] ?? radio['vpn']['engine'];
+    final data = vpn?[engine];
+    final selected = data?['selected'] ?? radio['vpn']['profile'];
+    final title = engine == 'mihomo' ? 'Mihomo' : 'AmneziaWG';
+    if (selected == null || selected == '') return title;
+    if (engine == 'amneziawg') {
+      for (final profile in data?['profiles'] ?? []) {
+        if (profile['id'] == selected) return '$title · ${profile['label']}';
+      }
+      return title;
+    }
+    if (selected == data?['auto']?['name']) {
+      return '$title · Автовыбор';
+    }
+    return '$title · $selected';
+  }
+
   Future<void> apply(
     Map<String, dynamic> changes, {
     required String radioId,
@@ -143,10 +163,7 @@ class _WifiVpnPanelState extends State<WifiVpnPanel> {
                           ),
                           const SizedBox(height: 3),
                           Text(
-                            (router.vpn?['active'] ?? radio['vpn']['engine']) ==
-                                    'mihomo'
-                                ? 'Mihomo'
-                                : 'AmneziaWG',
+                            primaryProfile(radio),
                             style: const TextStyle(color: muted, fontSize: 11),
                           ),
                         ],

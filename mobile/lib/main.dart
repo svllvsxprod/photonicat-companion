@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'router_controller.dart';
+import 'router_scaffold.dart';
+import 'access_points.dart';
 import 'control_panel.dart';
 import 'vpn_panel.dart';
 import 'sms_page.dart';
@@ -18,7 +20,8 @@ void main() {
     const SystemUiOverlayStyle(
       statusBarColor: Colors.transparent,
       statusBarIconBrightness: Brightness.light,
-      systemNavigationBarColor: Colors.black,
+      systemNavigationBarColor: Colors.transparent,
+      systemNavigationBarContrastEnforced: false,
       systemNavigationBarIconBrightness: Brightness.light,
     ),
   );
@@ -133,232 +136,156 @@ class _RouterScreenState extends State<RouterScreen>
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      body: SafeArea(
-        child: Column(
-          children: [
-            Expanded(
-              child: SingleChildScrollView(
-                key: ValueKey(tab),
-                padding: const EdgeInsets.fromLTRB(24, 24, 24, 20),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        SvgPicture.asset(
-                          'assets/icons/logoLarge.svg',
-                          width: 25,
-                          height: 31,
-                          colorFilter: const ColorFilter.mode(
-                            yellow,
-                            BlendMode.srcIn,
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: FittedBox(
-                            fit: BoxFit.scaleDown,
-                            alignment: Alignment.centerLeft,
-                            child: Text(
-                              'PHOTONICAT',
-                              style: digits(21, color: Colors.white),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 3,
-                          ),
-                          decoration: BoxDecoration(
-                            border: Border.all(color: yellow),
-                          ),
-                          child: Text('02', style: digits(17)),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 14),
-                    Row(
-                      children: [
-                        Container(
-                          width: 6,
-                          height: 6,
-                          decoration: BoxDecoration(
-                            color: router.connected ? yellow : muted,
-                            shape: BoxShape.circle,
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Flexible(
-                          child: Text(
-                            router.phase,
-                            style: TextStyle(
-                              color: router.connected ? yellow : muted,
-                              fontSize: 12,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 27),
-                    if (router.usesLan && (!router.bound || tab == 3))
-                      const StartupSettings(),
-                    if (!router.bound)
-                      pairing()
-                    else ...[
-                      if (router.error != null)
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 16),
-                          child: Text(
-                            router.error!,
-                            style: const TextStyle(color: yellow),
-                          ),
-                        ),
-                      if (tab != 2 &&
-                          tab != 4 &&
-                          router.data != null &&
-                          !router.fresh)
-                        const Padding(
-                          padding: EdgeInsets.only(bottom: 16),
-                          child: Text(
-                            'Последние данные · связь не обновляется',
-                            style: TextStyle(color: muted, fontSize: 12),
-                          ),
-                        ),
-                      if (tab == 0)
-                        dashboard()
-                      else if (tab == 1)
-                        devices()
-                      else if (tab == 2)
-                        VpnPanel(router: router)
-                      else if (tab == 3)
-                        details()
-                      else
-                        SmsPage(router: router, embedded: true),
-                      const SizedBox(height: 24),
-                      if ((tab != 2 && tab != 4) || !router.connected)
-                        Row(
-                          children: [
-                            Expanded(
-                              child: FilledButton(
-                                onPressed: router.commandBusy
-                                    ? null
-                                    : router.busy
-                                    ? null
-                                    : router.connected
-                                    ? router.refresh
-                                    : router.connect,
-                                child: Text(
-                                  router.busy
-                                      ? 'Подключение…'
-                                      : router.connected
-                                      ? 'Обновить'
-                                      : 'Подключиться',
-                                ),
-                              ),
-                            ),
-                            if (router.connected || router.busy) ...[
-                              const SizedBox(width: 10),
-                              OutlinedButton(
-                                onPressed: router.commandBusy
-                                    ? null
-                                    : router.disconnect,
-                                child: const Text('Отключить'),
-                              ),
-                            ],
-                          ],
-                        ),
-                      if (tab == 3)
-                        Padding(
-                          padding: const EdgeInsets.only(top: 8),
-                          child: TextButton(
-                            onPressed: router.commandBusy ? null : forget,
-                            child: const Text(
-                              'Удалить привязку',
-                              style: TextStyle(color: muted),
-                            ),
-                          ),
-                        ),
-                      if (tab == 3 && router.usesLan)
-                        TextButton.icon(
-                          onPressed: router.commandBusy ? null : setupRouter,
-                          icon: const Icon(Icons.add_circle_outline),
-                          label: const Text('Настроить другой роутер'),
-                        ),
-                      const SizedBox(height: 12),
-                      if (tab != 2 && tab != 4)
-                        Text(
-                          router.age < 0
-                              ? 'Данные появятся после подключения'
-                              : router.fresh
-                              ? 'С роутера · ${router.age} с назад'
-                              : 'Последнее обновление · ${router.age} с назад',
-                          style: const TextStyle(color: muted, fontSize: 11),
-                        ),
-                    ],
-                  ],
+    return RouterScaffold(
+      tab: tab,
+      onSelect: (index) => setState(() => tab = index),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              SvgPicture.asset(
+                'assets/icons/logoLarge.svg',
+                width: 25,
+                height: 31,
+                colorFilter: const ColorFilter.mode(yellow, BlendMode.srcIn),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    'PHOTONICAT',
+                    style: digits(21, color: Colors.white),
+                  ),
                 ),
               ),
-            ),
-            const Divider(height: 1, color: rule),
-            Row(
-              children: [
-                for (var i = 0; i < 5; i++)
+              const SizedBox(width: 12),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(border: Border.all(color: yellow)),
+                child: Text('02', style: digits(17)),
+              ),
+            ],
+          ),
+          if (tab == 0 && router.bound)
+            AccessPoints(data: router.data, fresh: router.fresh),
+          const SizedBox(height: 14),
+          Row(
+            children: [
+              Container(
+                width: 6,
+                height: 6,
+                decoration: BoxDecoration(
+                  color: router.connected ? yellow : muted,
+                  shape: BoxShape.circle,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Flexible(
+                child: Text(
+                  router.phase,
+                  style: TextStyle(
+                    color: router.connected ? yellow : muted,
+                    fontSize: 12,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 27),
+          if (router.usesLan && (!router.bound || tab == 3))
+            const StartupSettings(),
+          if (!router.bound)
+            pairing()
+          else ...[
+            if (router.error != null)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 16),
+                child: Text(
+                  router.error!,
+                  style: const TextStyle(color: yellow),
+                ),
+              ),
+            if (tab != 2 && tab != 4 && router.data != null && !router.fresh)
+              const Padding(
+                padding: EdgeInsets.only(bottom: 16),
+                child: Text(
+                  'Последние данные · связь не обновляется',
+                  style: TextStyle(color: muted, fontSize: 12),
+                ),
+              ),
+            if (tab == 0)
+              dashboard()
+            else if (tab == 1)
+              devices()
+            else if (tab == 2)
+              VpnPanel(router: router)
+            else if (tab == 3)
+              details()
+            else
+              SmsPage(router: router, embedded: true),
+            const SizedBox(height: 24),
+            if ((tab != 2 && tab != 4) || !router.connected)
+              Row(
+                children: [
                   Expanded(
-                    child: Semantics(
-                      selected: tab == i,
-                      button: true,
-                      label: [
-                        'Состояние',
-                        'Устройства',
-                        'VPN',
-                        'Роутер',
-                        'СМС',
-                      ][i],
-                      child: InkWell(
-                        onTap: () => setState(() => tab = i),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 12),
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(
-                                [
-                                  Icons.speed_outlined,
-                                  Icons.devices_outlined,
-                                  Icons.shield_outlined,
-                                  Icons.router_outlined,
-                                  Icons.sms_outlined,
-                                ][i],
-                                size: 25,
-                                color: tab == i ? yellow : muted,
-                              ),
-                              const SizedBox(height: 8),
-                              Text(
-                                [
-                                  'Состояние',
-                                  'Устройства',
-                                  'VPN',
-                                  'Роутер',
-                                  'СМС',
-                                ][i],
-                                style: TextStyle(
-                                  color: tab == i ? yellow : muted,
-                                  fontSize: 11,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
+                    child: FilledButton(
+                      onPressed: router.commandBusy
+                          ? null
+                          : router.busy
+                          ? null
+                          : router.connected
+                          ? router.refresh
+                          : router.connect,
+                      child: Text(
+                        router.busy
+                            ? 'Подключение…'
+                            : router.connected
+                            ? 'Обновить'
+                            : 'Подключиться',
                       ),
                     ),
                   ),
-              ],
-            ),
+                  if (router.connected || router.busy) ...[
+                    const SizedBox(width: 10),
+                    OutlinedButton(
+                      onPressed: router.commandBusy ? null : router.disconnect,
+                      child: const Text('Отключить'),
+                    ),
+                  ],
+                ],
+              ),
+            if (tab == 3)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: TextButton(
+                  onPressed: router.commandBusy ? null : forget,
+                  child: const Text(
+                    'Удалить привязку',
+                    style: TextStyle(color: muted),
+                  ),
+                ),
+              ),
+            if (tab == 3 && router.usesLan)
+              TextButton.icon(
+                onPressed: router.commandBusy ? null : setupRouter,
+                icon: const Icon(Icons.add_circle_outline),
+                label: const Text('Настроить другой роутер'),
+              ),
+            const SizedBox(height: 12),
+            if (tab != 2 && tab != 4)
+              Text(
+                router.age < 0
+                    ? 'Данные появятся после подключения'
+                    : router.fresh
+                    ? 'С роутера · ${router.age} с назад'
+                    : 'Последнее обновление · ${router.age} с назад',
+                style: const TextStyle(color: muted, fontSize: 11),
+              ),
           ],
-        ),
+        ],
       ),
     );
   }
@@ -666,14 +593,15 @@ class _RouterScreenState extends State<RouterScreen>
               ? 'Подключён'
               : 'Нет соединения',
         ),
-        row(
-          'Wi-Fi',
-          d == null
-              ? '—'
-              : d['wifi_up'] == true
-              ? 'Включён'
-              : 'Выключен',
-        ),
+        if (d?['access_points'] == null)
+          row(
+            'Wi-Fi',
+            d == null
+                ? '—'
+                : d['wifi_up'] == true
+                ? 'Включён'
+                : 'Выключен',
+          ),
         row(
           'Мобильный модем',
           d == null

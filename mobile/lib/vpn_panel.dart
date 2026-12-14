@@ -6,8 +6,10 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import 'app_style.dart';
+import 'extra_wifi_panel.dart';
 import 'router_controller.dart';
 import 'wifi_vpn_panel.dart';
+import 'profile_picker.dart';
 import 'internet_mode_switch.dart';
 
 class VpnPanel extends StatefulWidget {
@@ -165,7 +167,7 @@ class _VpnPanelState extends State<VpnPanel> {
       isScrollControlled: true,
       backgroundColor: const Color(0xff0a0b08),
       showDragHandle: true,
-      builder: (context) => _ProfilePicker(
+      builder: (context) => ProfilePicker(
         entries: entries,
         selected: data['selected'],
         title: engine == 'amneziawg' ? 'Профиль Amnezia' : 'Сервер Mihomo',
@@ -382,7 +384,7 @@ class _VpnPanelState extends State<VpnPanel> {
         ),
         const SizedBox(height: 8),
         const Text(
-          'Два ядра · один профиль на каждом',
+          'Основной выход и профили сетей',
           style: TextStyle(color: muted),
         ),
         const SizedBox(height: 16),
@@ -473,7 +475,9 @@ class _VpnPanelState extends State<VpnPanel> {
           ),
           const SizedBox(height: 14),
           Text(
-            vpn['routing_scope'] == 'lan'
+            vpn['extra_wifi']?['configured'] == true
+                ? 'Этот выбор действует на основную сеть и порты в режиме VPN. У второй сети свой сервер Mihomo.'
+                : vpn['routing_scope'] == 'lan'
                 ? 'Выбранное ядро используется для подключений в режиме VPN. При его отказе их интернет блокируется.'
                 : 'Сети ещё не назначены на VPN. Этот выбор пока не меняет интернет на телефоне и устройствах LAN.',
             style: const TextStyle(color: muted, fontSize: 12, height: 1.5),
@@ -488,6 +492,10 @@ class _VpnPanelState extends State<VpnPanel> {
           engineCard('amneziawg', vpn),
           const SizedBox(height: 20),
           engineCard('mihomo', vpn),
+          if (vpn['extra_wifi'] is Map) ...[
+            const SizedBox(height: 20),
+            extraEngineCard(vpn),
+          ],
           if (vpn['nodes_truncated'] == true)
             const Padding(
               padding: EdgeInsets.only(top: 12),
@@ -589,6 +597,150 @@ class _VpnPanelState extends State<VpnPanel> {
             ),
         ],
       ],
+    );
+  }
+
+  Widget extraEngineCard(Map<String, dynamic> vpn) {
+    final extra = vpn['extra_wifi'] as Map;
+    final configured = extra['configured'] == true;
+    final wifi = extra['enabled'] == true;
+    final paused = extra['paused'] == true;
+    final running = extra['running'] == true && wifi && !paused;
+    final selected = extra['node'] as String? ?? '';
+    final nodes = extraWifiNodes(vpn);
+    final check = checks['extra'];
+    final status = !configured
+        ? 'Для второй сети Wi-Fi'
+        : !wifi
+        ? 'Сеть выключена'
+        : paused
+        ? 'На паузе · интернет заблокирован'
+        : running
+        ? 'Ядро работает'
+        : 'Нет туннеля · интернет заблокирован';
+    Future<void> select() async {
+      final node = await chooseExtraWifiServer(context, nodes, selected);
+      if (!mounted || node == null || node == selected) return;
+      checks.remove('extra');
+      await change('extra-wifi', {
+        'ssid': extra['ssid'],
+        'password': '',
+        'enabled': wifi,
+        'node': node,
+      }, revision: vpn['revision']);
+    }
+
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        border: Border.all(color: rule),
+        borderRadius: BorderRadius.circular(6),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.hub_outlined, color: yellow),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text('MIHOMO 2', style: digits(15, color: Colors.white)),
+              ),
+              if (configured)
+                Icon(
+                  running
+                      ? Icons.check_circle_outline
+                      : Icons.pause_circle_outline,
+                  color: running ? yellow : muted,
+                  size: 18,
+                ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          if (configured)
+            Text(
+              extra['ssid'],
+              style: const TextStyle(fontWeight: FontWeight.w600),
+            ),
+          Text(status, style: const TextStyle(color: muted, fontSize: 12)),
+          if (!configured) ...[
+            const SizedBox(height: 12),
+            OutlinedButton.icon(
+              onPressed: enabled && nodes.isNotEmpty
+                  ? () => editExtraWifi(context, router, vpn)
+                  : null,
+              icon: const Icon(Icons.add),
+              label: const Text('Настроить вторую сеть'),
+            ),
+            if (nodes.isEmpty)
+              const Text(
+                'Сначала добавь подписку Mihomo.',
+                style: TextStyle(color: muted),
+              ),
+          ] else ...[
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text(
+                'Сервер',
+                style: TextStyle(color: muted, fontSize: 12),
+              ),
+              subtitle: Text(
+                selected,
+                style: const TextStyle(color: Colors.white, fontSize: 15),
+              ),
+              trailing: const Icon(Icons.unfold_more, color: yellow),
+              onTap: enabled && nodes.isNotEmpty ? select : null,
+            ),
+            if (!nodes.contains(selected))
+              const Text(
+                'Сервер недоступен. Выбери другой.',
+                style: TextStyle(color: yellow),
+              ),
+            if (wifi) ...[
+              OutlinedButton.icon(
+                onPressed: enabled && running
+                    ? () => change('extra-check', {})
+                    : null,
+                icon: const Icon(Icons.travel_explore, size: 18),
+                label: const Text('Проверить выход'),
+              ),
+              if (running && check != null && check['selected'] == selected)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Text(
+                    check['ok'] == true
+                        ? 'Выход проверен · ${check['ip']}'
+                        : 'Не удалось проверить выход',
+                    style: const TextStyle(color: muted, fontSize: 12),
+                  ),
+                ),
+              const SizedBox(height: 10),
+              TextButton.icon(
+                onPressed: enabled && (!paused || nodes.contains(selected))
+                    ? () async {
+                        checks.remove('extra');
+                        await change('extra-pause', {
+                          'paused': !paused,
+                        }, revision: vpn['revision']);
+                      }
+                    : null,
+                icon: Icon(
+                  paused ? Icons.play_arrow_rounded : Icons.pause_rounded,
+                ),
+                label: Text(paused ? 'Возобновить' : 'Приостановить'),
+              ),
+              const Text(
+                'На паузе Wi-Fi остаётся видимым без доступа в интернет. Остальные сети работают как обычно.',
+                style: TextStyle(color: muted, fontSize: 12, height: 1.4),
+              ),
+            ] else
+              const Text(
+                'Включи вторую сеть в разделе «Роутер».',
+                style: TextStyle(color: muted, fontSize: 12),
+              ),
+          ],
+        ],
+      ),
     );
   }
 
@@ -944,95 +1096,6 @@ class _VpnPanelState extends State<VpnPanel> {
       ],
     );
   }
-}
-
-class _ProfilePicker extends StatefulWidget {
-  const _ProfilePicker({
-    required this.entries,
-    required this.selected,
-    required this.title,
-    this.auto,
-  });
-  final List<MapEntry<String, String>> entries;
-  final String? selected;
-  final String title;
-  final Map<String, dynamic>? auto;
-  @override
-  State<_ProfilePicker> createState() => _ProfilePickerState();
-}
-
-class _ProfilePickerState extends State<_ProfilePicker> {
-  String query = '';
-  @override
-  Widget build(BuildContext context) => SafeArea(
-    child: SizedBox(
-      height: MediaQuery.sizeOf(context).height * .72,
-      child: Padding(
-        padding: EdgeInsets.fromLTRB(
-          20,
-          0,
-          20,
-          MediaQuery.viewInsetsOf(context).bottom,
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              widget.title,
-              style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w600),
-            ),
-            const SizedBox(height: 16),
-            TextField(
-              decoration: const InputDecoration(
-                hintText: 'Поиск',
-                prefixIcon: Icon(Icons.search),
-              ),
-              onChanged: (v) => setState(() => query = v.toLowerCase()),
-            ),
-            const SizedBox(height: 8),
-            Expanded(
-              child: ListView(
-                children: [
-                  if (widget.auto != null) ...[
-                    ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      leading: const Icon(
-                        Icons.auto_awesome_outlined,
-                        color: yellow,
-                      ),
-                      title: const Text('Автовыбор'),
-                      subtitle: const Text(
-                        'Все подписки · лучший отклик\nПроверка каждые 5 минут. При смене сервера меняется IP; доступ к отдельным сайтам не гарантируется.',
-                      ),
-                      trailing: widget.selected == widget.auto!['name']
-                          ? const Icon(Icons.check, color: yellow)
-                          : null,
-                      onTap: () => Navigator.pop(
-                        context,
-                        widget.auto!['name'] as String,
-                      ),
-                    ),
-                    const Divider(),
-                  ],
-                  for (final entry in widget.entries.where(
-                    (e) => e.value.toLowerCase().contains(query),
-                  ))
-                    ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: Text(entry.value),
-                      trailing: entry.key == widget.selected
-                          ? const Icon(Icons.check, color: yellow)
-                          : null,
-                      onTap: () => Navigator.pop(context, entry.key),
-                    ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    ),
-  );
 }
 
 class _QrScanner extends StatefulWidget {

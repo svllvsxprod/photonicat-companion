@@ -17,7 +17,7 @@ BASE=Path(__file__).resolve().parent
 BACKUPS=Path('/root/photonicat-install-backups')
 CONFIGS=['/etc/config/network','/etc/config/firewall','/etc/config/dhcp','/etc/sysupgrade.conf']
 CREATED=['/opt/photonicat-companion','/opt/photonicat-vpn','/etc/photonicat-companion','/etc/photonicat-vpn',
-         '/etc/init.d/photonicat-companion','/etc/init.d/photonicat-vpn','/etc/init.d/photonicat-ports',
+         '/etc/init.d/photonicat-companion','/etc/init.d/photonicat-vpn','/etc/init.d/photonicat-ports','/etc/init.d/photonicat-extra-wifi',
          '/etc/nftables.d/30-photonicat-ports.nft']
 SERVICES=['photonicat-ports','photonicat-vpn','photonicat-companion']
 
@@ -110,7 +110,7 @@ def install():
     try:
         for name in spec['files']:
             target=Path('/')/name
-            if not (name.startswith('opt/photonicat-companion/') or name.startswith('opt/photonicat-vpn/') or name in ('etc/init.d/photonicat-companion','etc/init.d/photonicat-vpn','etc/init.d/photonicat-ports')):
+            if not (name.startswith('opt/photonicat-companion/') or name.startswith('opt/photonicat-vpn/') or name in ('etc/init.d/photonicat-companion','etc/init.d/photonicat-vpn','etc/init.d/photonicat-ports','etc/init.d/photonicat-extra-wifi')):
                 raise ValueError('payload_invalid')
             target.parent.mkdir(parents=True,exist_ok=True)
             shutil.copy2(BASE/'payload'/name,target)
@@ -137,7 +137,7 @@ def install():
         run('/etc/init.d/photonicat-companion','start')
         path=Path('/etc/sysupgrade.conf')
         old=path.read_text() if path.exists() else ''
-        path.write_text(old+'\n'+'\n'.join(CREATED)+'\n')
+        path.write_text(old+'\n'+'\n'.join(CREATED + ['/etc/rc.d/S19photonicat-extra-wifi','/etc/rc.d/K88photonicat-extra-wifi'])+'\n')
         write('/etc/photonicat-companion/installation.json',{'version':spec['version'],'transaction':folder.name})
         return {'ok':True,'key':defaults['key'],'transaction':folder.name,'version':spec['version']}
     except Exception:

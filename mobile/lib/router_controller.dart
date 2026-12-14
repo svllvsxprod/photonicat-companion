@@ -1,3 +1,4 @@
+import 'app_haptics.dart';
 import 'dart:async';
 import 'dart:io';
 import 'dart:math';
@@ -92,7 +93,7 @@ class RouterController extends ChangeNotifier {
   Map<String, dynamic>? settings;
   Map<String, dynamic>? vpn;
   int _initialRetryBudget = 1;
-  bool _linkOpened = false;
+
   int get age =>
       _updated == null ? -1 : (_clock.elapsedMilliseconds - _updated!) ~/ 1000;
   bool get fresh =>
@@ -226,6 +227,15 @@ class RouterController extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<void> _bleLost(String message) {
+    final retry = _wanted && _foreground && _initialRetryBudget > 0;
+    if (retry) _initialRetryBudget--;
+    return _fail(
+      retry ? 'Восстанавливаю Bluetooth-соединение…' : message,
+      retry: retry,
+    );
+  }
+
   Future<void> _fail(String text, {bool retry = false}) async {
     if (_disposed) return;
     if (!retry) _wanted = false;
@@ -260,8 +270,8 @@ class RouterController extends ChangeNotifier {
       );
     }
     try {
-      if (!autoRetry) _initialRetryBudget = 1;
-      _linkOpened = false;
+      if (!autoRetry) _initialRetryBudget = 2;
+
       _wanted = true;
       await _close();
       if (_disposed || !_wanted) return;
@@ -317,7 +327,9 @@ class RouterController extends ChangeNotifier {
                 notifyListeners();
                 _deadline = Timer(
                   const Duration(seconds: 45),
-                  () => _fail('Роутер не ответил. Нажми «Подключить» ещё раз.'),
+                  () => _bleLost(
+                    'Роутер не ответил. Нажми «Подключить» ещё раз.',
+                  ),
                 );
                 _connection = _ble
                     .connectToDevice(
@@ -332,11 +344,11 @@ class RouterController extends ChangeNotifier {
                         if (generation != _generation) return;
                         if (update.connectionState ==
                             DeviceConnectionState.connected) {
-                          _linkOpened = true;
                           unawaited(_prepare(device.id, generation));
                         } else if (update.connectionState ==
                             DeviceConnectionState.disconnected) {
-                          final retry = !_linkOpened && _initialRetryBudget > 0;
+                          final retry =
+                              _initialRetryBudget > 0 && _wanted && _foreground;
                           if (retry) _initialRetryBudget--;
                           unawaited(
                             _fail(
@@ -352,7 +364,7 @@ class RouterController extends ChangeNotifier {
                         if (kDebugMode) debugPrint("BLE stream failed: $e");
                         if (generation == _generation) {
                           unawaited(
-                            _fail('Не удалось соединиться с роутером.'),
+                            _bleLost('Не удалось соединиться с роутером.'),
                           );
                         }
                       },
@@ -524,7 +536,7 @@ class RouterController extends ChangeNotifier {
             onError: (Object e) {
               if (kDebugMode) debugPrint("BLE stream failed: $e");
               if (generation == _generation) {
-                unawaited(_fail('Получение данных прервалось.'));
+                unawaited(_bleLost('Получение данных прервалось.'));
               }
             },
           );
@@ -538,7 +550,7 @@ class RouterController extends ChangeNotifier {
     } catch (e) {
       if (kDebugMode) debugPrint('BLE prepare failed: $e');
       if (generation == _generation) {
-        await _fail('Сервис Bluetooth недоступен.');
+        await _bleLost('Сервис Bluetooth недоступен.');
       }
     }
   }
@@ -558,7 +570,30 @@ class RouterController extends ChangeNotifier {
   Future<Map<String, dynamic>> command(
     String op, [
     Map<String, dynamic>? args,
-  ]) => _enqueueCommand(op, args, background: false);
+  ]) async {
+    final write = const {
+      'vpn_set',
+      'wifi_set',
+      'fan_set',
+      'screen_set',
+      'reboot',
+    }.contains(op);
+    if (write) AppHaptics.apply();
+    try {
+      final result = await _enqueueCommand(op, args, background: false);
+      if (write && _foreground && !_disposed) {
+        if (result['check']?['ok'] == false) {
+          AppHaptics.failure();
+        } else {
+          AppHaptics.success();
+        }
+      }
+      return result;
+    } catch (_) {
+      if (write && _foreground && !_disposed) AppHaptics.failure();
+      rethrow;
+    }
+  }
 
   Future<Map<String, dynamic>> readBackground(String op) {
     if (op != 'vpn_get' && op != 'settings') {
@@ -636,10 +671,12 @@ class RouterController extends ChangeNotifier {
       () {
         if (generation == _generation) {
           unawaited(
-            _fail(
-              'Нет ответа от роутера. Восстанавливаю связь…',
-              retry: usesLan,
-            ),
+            usesLan
+                ? _fail(
+                    'Нет ответа от роутера. Восстанавливаю связь…',
+                    retry: true,
+                  )
+                : _bleLost('Нет ответа по Bluetooth.'),
           );
         }
       },
@@ -734,10 +771,13 @@ class RouterController extends ChangeNotifier {
           return delta < 0 ? null : delta * 8 / dt / 1000000;
         }
 
-        down = speed('rx_bytes');
-        up = speed('tx_bytes');
+        if (dt != 0 || _previousSample == null) {
+          down = speed('rx_bytes');
+          up = speed('tx_bytes');
+        }
         data = next;
         _previousSample = next;
+        if (!usesLan) _initialRetryBudget = 2;
         _updated = _clock.elapsedMilliseconds;
         _finishExchange();
         error = null;

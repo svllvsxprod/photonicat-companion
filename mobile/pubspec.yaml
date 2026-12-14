@@ -1,7 +1,7 @@
 name: photonicat
 description: Photonicat router companion and local setup wizard.
 publish_to: none
-version: 0.7.7+15
+version: 0.8.0+17
 environment:
   sdk: ^3.12.2
 dependencies:

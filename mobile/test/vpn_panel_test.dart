@@ -374,4 +374,34 @@ void main() {
     expect(t.takeException(), isNull);
     await t.pumpWidget(const SizedBox());
   });
+
+  testWidgets('secondary core is visible before setup and has a scoped pause', (
+    tester,
+  ) async {
+    final router = VpnRouter();
+    router.vpn!['extra_wifi'] = {'configured': false};
+    await mount(tester, router);
+    expect(find.text('MIHOMO 2'), findsOneWidget);
+    expect(find.text('Настроить вторую сеть'), findsOneWidget);
+    router.vpn!['extra_wifi'] = {
+      'configured': true,
+      'enabled': true,
+      'paused': false,
+      'running': true,
+      'ssid': 'Second',
+      'node': 'RW · Germany',
+    };
+    await tester.pumpWidget(const SizedBox());
+    await mount(tester, router);
+    await tester.ensureVisible(find.text('Приостановить'));
+    await tester.tap(find.text('Приостановить'));
+    await tester.pumpAndSettle();
+    expect(router.sent.where((m) => m['op'] == 'vpn_set').single['args'], {
+      'action': 'extra-pause',
+      'paused': true,
+      'revision': 'v1',
+    });
+    expect(router.vpn!['active'], 'amneziawg');
+    await tester.pumpWidget(const SizedBox());
+  });
 }

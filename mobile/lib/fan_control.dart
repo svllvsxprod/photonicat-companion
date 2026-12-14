@@ -1,3 +1,4 @@
+import 'app_haptics.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'app_style.dart';
@@ -121,7 +122,12 @@ class _FanControlState extends State<FanControl> {
               activeColor: yellow,
               inactiveColor: rule,
               label: '${level.round()}/9',
-              onChanged: enabled ? (v) => setState(() => draft = v) : null,
+              onChanged: enabled
+                  ? (v) {
+                      if (v.round() != level.round()) AppHaptics.tick();
+                      setState(() => draft = v);
+                    }
+                  : null,
               onChangeEnd: enabled ? (v) => save({'level': v.round()}) : null,
             ),
             Text(

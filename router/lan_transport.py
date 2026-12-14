@@ -11,7 +11,7 @@ import time
 from pathlib import Path
 
 PORT = 24862
-DEVICES = {'br-lan', 'br-pcwifi', 'br-pcdirect'}
+DEVICES = {'br-lan', 'br-pcwifi', 'br-pcdirect', 'br-pcextra'}
 
 
 def client_addresses(interfaces, config=None, sharing=False):

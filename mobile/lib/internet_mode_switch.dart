@@ -1,3 +1,4 @@
+import 'app_haptics.dart';
 import 'package:flutter/material.dart';
 import 'app_style.dart';
 
@@ -46,7 +47,10 @@ class InternetModeSwitch extends StatelessWidget {
                 ),
                 onPressed: onChanged == null
                     ? null
-                    : () => onChanged!(entry.key),
+                    : () {
+                        if (mode != entry.key) AppHaptics.select();
+                        onChanged!(entry.key);
+                      },
                 child: Text(
                   entry.value,
                   textAlign: TextAlign.center,

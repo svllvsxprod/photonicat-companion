@@ -21,6 +21,7 @@ from dbus_next.constants import PropertyAccess
 from crypto import Crypto
 from control import Controls, ControlError, modem_status
 import vpn_control
+from wifi_status import active_aps, WifiStatus
 
 ROOT = "/dev/photonicat/companion"
 SERVICE = "b8b3c190-78b7-4f23-9c44-743d94c0a001"
@@ -92,15 +93,16 @@ def collect():
     interface = wan.get("l3_device", "")
     stat = f"/sys/class/net/{interface}/statistics/" if re.fullmatch(r"[\w.-]+", interface) else "/nonexistent/"
     radios = ubus("network.wireless", "status")
-    clients, ssids = {}, []
+    clients, ssids, aps = {}, [], []
     for radio in radios.values():
         for ap in radio.get("interfaces", []):
             name = ap.get("ifname", "")
             if not re.fullmatch(r"[\w.-]+", name):
                 continue
             state = ubus(f"hostapd.{name}", "get_status")
-            if state.get("ssid"):
+            if state.get("ssid") and state.get("status") == "ENABLED":
                 ssids.append(state["ssid"])
+                aps.append((name, state["ssid"], state.get("freq"), state.get("channel")))
             clients.update(ubus(f"hostapd.{name}", "get_clients").get("clients", {}))
     leases = []
     for line in read("/tmp/dhcp.leases").splitlines():
@@ -143,7 +145,7 @@ def collect():
         "rx_bytes": number(stat + "rx_bytes"),
         "tx_bytes": number(stat + "tx_bytes"),
         "sample_time": time.monotonic(),
-        "wifi_up": bool(ssids), "ssid": ", ".join(ssids),
+        "_aps": aps, "wifi_up": bool(ssids), "ssid": ", ".join(ssids),
         "wifi_clients": len(clients), "leases": leases[:30],
         "memory_total": mem.get("MemTotal", 0), "memory_available": mem.get("MemAvailable", 0),
         "firmware": release.get("DISTRIB_ID", "") + " " + release.get("DISTRIB_RELEASE", ""),
@@ -250,6 +252,8 @@ class Engine:
         self.buffers = {}
         self.sessions = {}
         self.cached = {}
+        self.wifi_status = WifiStatus()
+        self.last_view = -100
         self.lock = asyncio.Lock()
         self.pending = 0
         self.recent = []
@@ -281,9 +285,13 @@ class Engine:
                 return
             self.recent.append(now)
             self.pending += 1
-            asyncio.create_task(self.handle(device, data.strip()))
+            # Bound notifications to this connection's negotiated ATT MTU,
+            # falling back to a payload already received on this same write.
+            mtu = getattr(options.get("mtu"), "value", None)
+            width = mtu - 4 if type(mtu) is int and mtu >= 23 else len(packet) - 1
+            asyncio.create_task(self.handle(device, data.strip(), width=max(19, min(180, width))))
 
-    async def handle(self, device, data, send=None):
+    async def handle(self, device, data, send=None, *, width=19):
         try:
             request = self.crypto.open(data)
             seq, op = request.get("seq"), request.get("op")
@@ -305,6 +313,7 @@ class Engine:
                 session.update(seq=seq, time=now)
                 result = {"seq": seq, "sid": session["sid"], "ok": op == "status"}
                 if op == "status":
+                    self.last_view = now
                     result["status"] = {
                         **self.cached,
                         "settings": self.capabilities,
@@ -346,9 +355,9 @@ class Engine:
                     return
                 else:
                     output = self.crypto.seal(result) + b"\n"
-                    # 19-byte data payload works even with the minimum ATT MTU (23).
-                    for offset in range(0, len(output), 19):
-                        chunk = bytes([1 if offset == 0 else 0]) + output[offset:offset + 19]
+                    # Leave one byte for the existing start-of-frame marker.
+                    for offset in range(0, len(output), width):
+                        chunk = bytes([1 if offset == 0 else 0]) + output[offset:offset + width]
                         self.tx.value = chunk
                         self.tx.emit_properties_changed({"Value": chunk})
                         await asyncio.sleep(0.008)
@@ -367,7 +376,17 @@ class Engine:
         last_discovery = 0
         while True:
             try:
-                self.cached = await asyncio.to_thread(collect)
+                sample = await asyncio.to_thread(collect)
+                aps = sample.pop('_aps', [])
+                if time.monotonic() - self.last_view < 15:
+                    try:
+                        sample['access_points'] = await asyncio.to_thread(
+                            self.wifi_status.update, active_aps(aps, sample.get('wan_interface')), time.monotonic())
+                    except Exception:
+                        LOG.warning('Access point summary unavailable')
+                else:
+                    self.wifi_status.update([], time.monotonic())
+                self.cached = sample
                 if time.monotonic() - last_discovery > 15 and not self.control_lock.locked():
                     async with self.control_lock:
                         self.capabilities = await asyncio.to_thread(self.controls.snapshot)

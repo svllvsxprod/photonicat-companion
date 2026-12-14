@@ -109,7 +109,9 @@ def wifi_config():
 def wifi_target(device):
     config = wifi_config()
     interfaces = [(name, section) for name, section in config.items()
-                  if section.get('device') == device]
+                  if section.get('device') == device and not (
+                      name == 'pcat_extra' and section.get('pcat_owner') == '1'
+                      and section.get('network') == 'pcextra' and section.get('mode') == 'ap')]
     aps = [(name, section) for name, section in interfaces if section.get('mode') == 'ap']
     # Firmware retains an explicitly disabled STA profile after Wi-Fi WAN use.
     # It is safe to retain that profile while editing the one AP. An enabled
@@ -149,11 +151,16 @@ def write_wifi(payload):
                              capture_output=True, timeout=5)
     if pending.returncode != 0 or pending.stdout.strip():
         raise ControlError('В системе есть несохранённые настройки Wi-Fi. Сначала заверши их изменение.')
+    extra = wifi_config().get('pcat_extra', {})
+    shared = (extra.get('pcat_owner') == '1' and extra.get('device') == payload['device'])
+    if shared and extra.get('ssid') == payload['ssid']:
+        raise ControlError('Имена двух сетей должны отличаться.')
+    radio_on = payload['enabled'] or (shared and extra.get('disabled') == '0')
     # Private staging avoids committing another tool's pending UCI changes.
     with tempfile.TemporaryDirectory(prefix='pcat-uci-') as staging:
         context = uci.Uci(savedir=staging)
         for name, option, value in [
-            (payload['device'], 'disabled', '0' if payload['enabled'] else '1'),
+            (payload['device'], 'disabled', '0' if radio_on else '1'),
             (section, 'disabled', '0' if payload['enabled'] else '1'),
             (section, 'ssid', payload['ssid']), (section, 'key', payload['password']),
         ]:
@@ -212,7 +219,22 @@ class Controls:
         result = api('/api/v2/wireless.json')
         if not isinstance(result.get('interfaces'), list):
             raise ControlError('Прошивка не предоставляет список Wi-Fi.')
-        return [r for r in result['interfaces'] if isinstance(r, dict) and r.get('exist') is True]
+        radios = [r for r in result['interfaces'] if isinstance(r, dict) and r.get('exist') is True]
+        try:
+            config = wifi_config()
+            extra = config.get('pcat_extra', {})
+            if extra.get('pcat_owner') == '1':
+                device = extra['device']
+                base = config[wifi_target(device)]
+                # The stock endpoint can report the last BSS for the entire radio.
+                for radio in radios:
+                    if radio.get('device') == device:
+                        radio.update(ssid=base.get('ssid'), password=base.get('key'),
+                                     encryption=base.get('encryption'), enabled=(
+                                         base.get('disabled') != '1' and config[device].get('disabled') != '1'))
+        except (KeyError, ControlError):
+            pass
+        return radios
 
     def wifi_public(self, radio):
         supported = (all(k in radio for k in

@@ -7,8 +7,8 @@ CACHE=ROOT/'releases/private/build-cache'
 MIHOMO_URL='https://github.com/MetaCubeX/mihomo/releases/download/v1.19.32/mihomo-linux-arm64-v1.19.32.gz'
 MIHOMO_SHA='9dd862e28b46ff7d775f169cceebc28deccaa0a9e804237d421cd2571e0caba0'
 AWG_COMMIT='b5928efb6ca19f0153958460c3d141f04abc5c2e'
-ROUTER=['companion.py','crypto.py','control.py','vpn_control.py','sms_control.py','lan_transport.py']
-VPN=['manager.py','catalog.py','ports.py','uplink.py','gearup.py','direct_ipv6.py']
+ROUTER=['companion.py','wifi_status.py','crypto.py','control.py','vpn_control.py','sms_control.py','lan_transport.py']
+VPN=['manager.py','extra_wifi.py','catalog.py','ports.py','uplink.py','gearup.py','direct_ipv6.py','exit_family.py','exit_family.nft']
 DENY=[b'-----BEGIN '+b'PRIVATE KEY-----', b'-----BEGIN '+b'OPENSSH PRIVATE KEY-----']
 
 
@@ -35,14 +35,14 @@ def build():
         if f.is_file() and not f.is_symlink() and f.suffix in ('.py','.txt') and '__pycache__' not in f.parts or (f.is_file() and f.name=='LICENSE'):
             files['opt/photonicat-companion/vendor/'+str(f.relative_to(ROOT/'router/vendor'))]=f.read_bytes()
     for name in VPN:files['opt/photonicat-vpn/'+name]=(ROOT/'vpn-service'/name).read_bytes()
-    for name,folder in [('photonicat-companion','router'),('photonicat-vpn','vpn-service'),('photonicat-ports','vpn-service')]:
+    for name,folder in [('photonicat-companion','router'),('photonicat-vpn','vpn-service'),('photonicat-ports','vpn-service'),('photonicat-extra-wifi','vpn-service')]:
         files['etc/init.d/'+name]=(ROOT/folder/(name+'.init')).read_bytes()
     files['opt/photonicat-vpn/mihomo']=gzip.decompress(archive.read_bytes())
     files['opt/photonicat-vpn/amneziawg-go']=(CACHE/'amneziawg-go-arm64').read_bytes()
     exe=[k for k in files if k.startswith('etc/init.d/') or k.endswith(('/mihomo','/amneziawg-go'))]
     entries={'payload/'+k:v for k,v in files.items()}
     for name in ('install.py','probe.py','network.py','defaults.py'):entries[name]=(ROOT/'installer'/name).read_bytes()
-    entries['manifest.json']=json.dumps({'version':'0.7.6-beta.1','files':{k:hashlib.sha256(v).hexdigest() for k,v in files.items()},'executables':exe},sort_keys=True).encode()
+    entries['manifest.json']=json.dumps({'version':'0.8.0-beta.1','files':{k:hashlib.sha256(v).hexdigest() for k,v in files.items()},'executables':exe},sort_keys=True).encode()
     for name,data in entries.items():
         if any(x in data for x in DENY):raise ValueError('Private material detected in '+name)
     buffer=io.BytesIO()

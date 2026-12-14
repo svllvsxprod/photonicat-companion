@@ -1,8 +1,11 @@
+import 'app_haptics.dart';
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'router_controller.dart';
 import 'app_style.dart';
 import 'fan_control.dart';
+import 'extra_wifi_panel.dart';
+import 'shared_wifi_profile.dart';
 
 class ControlPanel extends StatefulWidget {
   const ControlPanel({super.key, required this.router});
@@ -17,6 +20,54 @@ class _ControlPanelState extends State<ControlPanel> {
   bool applying = false;
   final Map<String, bool> draftWifi = {};
   bool get enabled => router.connected && !router.commandBusy && !applying;
+
+  bool vpnRequested = false;
+  bool loadingVpn = false;
+
+  @override
+  void initState() {
+    super.initState();
+    loadVpnIfNeeded();
+  }
+
+  @override
+  void didUpdateWidget(covariant ControlPanel oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.router != router || !router.connected) vpnRequested = false;
+    loadVpnIfNeeded();
+  }
+
+  bool get hasWifiVpn => (router.settings?['wifi'] as List? ?? []).any(
+    (radio) => radio['vpn'] is Map,
+  );
+
+  void loadVpnIfNeeded() {
+    if (vpnRequested || !enabled || !hasWifiVpn) return;
+    vpnRequested = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && enabled) {
+        loadVpn();
+      } else {
+        vpnRequested = false;
+      }
+    });
+  }
+
+  Future<void> loadVpn() async {
+    if (loadingVpn || !hasWifiVpn) return;
+    loadingVpn = true;
+    try {
+      await router.readBackground('vpn_get');
+    } catch (error) {
+      if (mounted && router.connected) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(_message(error))));
+      }
+    } finally {
+      loadingVpn = false;
+    }
+  }
 
   Future<void> apply(Map<String, dynamic> changes, {String? radioId}) async {
     setState(() => applying = true);
@@ -149,6 +200,7 @@ class _ControlPanelState extends State<ControlPanel> {
   Future<void> refresh(BuildContext context) async {
     try {
       await router.command('settings');
+      if (mounted) await loadVpn();
     } catch (error) {
       if (context.mounted) {
         ScaffoldMessenger.of(
@@ -163,6 +215,7 @@ class _ControlPanelState extends State<ControlPanel> {
     final settings = router.settings;
     final radios = settings?['wifi'] as List? ?? [];
     final screen = settings?['screen'];
+    final extra = router.vpn?['extra_wifi'];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -237,8 +290,17 @@ class _ControlPanelState extends State<ControlPanel> {
                       : 'Точка доступа',
                   style: const TextStyle(color: muted, fontSize: 12),
                 ),
-                if ((radio['actions'] as List? ?? []).contains('wifi_set')) ...[
+                if (radio['vpn'] is Map) ...[
                   const SizedBox(height: 12),
+                  const Divider(color: rule, height: 1),
+                  SharedWifiProfile(
+                    router: router,
+                    enabled: enabled,
+                    route: radio['vpn'],
+                  ),
+                ],
+                if ((radio['actions'] as List? ?? []).contains('wifi_set')) ...[
+                  if (radio['vpn'] is! Map) const SizedBox(height: 12),
                   const Divider(color: rule, height: 1),
                   Material(
                     color: Colors.transparent,
@@ -273,6 +335,8 @@ class _ControlPanelState extends State<ControlPanel> {
                     ),
                   ),
                 ],
+                if (extra is Map && extra['device'] == radio['id'])
+                  ExtraWifiPanel(router: router, enabled: enabled),
                 if (!(radio['actions'] as List? ?? []).contains(
                   'wifi_set',
                 )) ...[
@@ -314,7 +378,12 @@ class _ControlPanelState extends State<ControlPanel> {
                           (screen['actions'] as List? ?? []).contains(
                             'screen_set',
                           )
-                      ? (v) => setState(() => draftBrightness = v)
+                      ? (v) {
+                          if ((draftBrightness ?? 0) ~/ 10 != v ~/ 10) {
+                            AppHaptics.tick();
+                          }
+                          setState(() => draftBrightness = v);
+                        }
                       : null,
                   onChangeEnd: (v) => apply({'brightness': v.round()}),
                 ),

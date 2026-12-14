@@ -1,0 +1,42 @@
+# Installed before network startup. Keep this table on service stop.
+table inet pcat_exit_family {
+ set ipv4_only { type ipv6_addr; flags interval; elements = { 2000::/3, 64:ff9b::/96, 64:ff9b:1::/48 }; }
+ chain client_dns {
+  type nat hook prerouting priority -110; policy accept;
+  meta mark 23500 meta l4proto { tcp, udp } th dport 53 counter redirect to :15453
+ }
+ chain local_dns {
+  type nat hook output priority -110; policy accept;
+  ip daddr 192.0.2.53 meta l4proto { tcp, udp } th dport 53 counter dnat ip to 1.0.0.1
+  meta mark 0 meta l4proto { tcp, udp } th dport 53 meta skuid != "dnsmasq" counter redirect to :15453
+ }
+ chain dns_route {
+  type route hook output priority -150; policy accept;
+  ip daddr 192.0.2.53 meta l4proto { tcp, udp } th dport 53 meta mark set 23500
+ }
+ chain egress_guard {
+  type filter hook postrouting priority 89; policy accept;
+  meta mark 23500 oifname != { "pcmh0", "pcawg0", "lo" } counter drop
+ }
+ chain dns_source {
+  type nat hook postrouting priority 94; policy accept;
+  meta mark 23500 ip daddr 1.0.0.1 meta l4proto { tcp, udp } th dport 53 oifname { "pcmh0", "pcawg0" } masquerade
+ }
+ chain listener_guard {
+  type filter hook input priority -15; policy accept;
+  iifname "lo" accept
+  meta mark 23500 ct status dnat meta l4proto { tcp, udp } th dport 15453 accept
+  meta l4proto { tcp, udp } th dport 15453 counter drop
+ }
+ chain client_family {
+  type filter hook forward priority -15; policy accept;
+  meta mark 23500 ip6 daddr @ipv4_only meta l4proto tcp counter reject with tcp reset
+  meta mark 23500 ip6 daddr @ipv4_only counter reject with icmpv6 type no-route
+ }
+ chain local_family {
+  type filter hook output priority -10; policy accept;
+  # Return traffic to management clients and marked tunnel transport stay available.
+  ct direction original meta mark { 0, 23500 } ip6 daddr @ipv4_only fib daddr type != local meta l4proto tcp counter reject with tcp reset
+  ct direction original meta mark { 0, 23500 } ip6 daddr @ipv4_only fib daddr type != local meta l4proto udp counter reject with icmpv6 type no-route
+ }
+}

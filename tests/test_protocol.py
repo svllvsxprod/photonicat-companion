@@ -40,3 +40,24 @@ class ProtocolTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(sink.chunks,[]);self.assertEqual(engine.sessions,{})
 
 if __name__=='__main__':unittest.main()
+
+class BleChunkTests(unittest.IsolatedAsyncioTestCase):
+    async def test_mtu_is_per_request_and_bounded(self):
+        from unittest.mock import AsyncMock
+        from types import SimpleNamespace
+        for mtu, expected in [(23,19),(247,180),(128,124),(None,19)]:
+            engine=Engine(Crypto(bytes(range(32))),Sink())
+            engine.handle=AsyncMock()
+            engine.receive(b'\x01hello\n', {'mtu':SimpleNamespace(value=mtu)})
+            await asyncio.sleep(0)
+            self.assertEqual(engine.handle.await_args.kwargs['width'],expected)
+
+    async def test_large_encrypted_response_roundtrip(self):
+        crypto=Crypto(bytes(range(32)))
+        sink=Sink()
+        engine=Engine(crypto,sink)
+        engine.pending=1
+        await engine.handle('/test',crypto.seal({'op':'hello','seq':1,'challenge':'c'*32}),width=180)
+        self.assertTrue(all(len(b)<=181 for b in sink.chunks))
+        self.assertTrue(any(len(b)>20 for b in sink.chunks))
+        self.assertTrue(sink.pop(crypto)['ok'])

@@ -4,26 +4,29 @@
 <p align="center"><img alt="Flutter" src="https://img.shields.io/badge/Flutter-f4e600?style=flat-square"> <img alt="Python" src="https://img.shields.io/badge/Python-f4e600?style=flat-square"> <img alt="Bluetooth LE" src="https://img.shields.io/badge/Bluetooth%20LE-f4e600?style=flat-square"></p>
 
 
-Photonicat Companion helps you manage your **Photonicat 2** without opening a console. Check battery and connection speed, control Wi-Fi and VPN, adjust the screen and fan, and read incoming SMS. **Android uses Bluetooth; Mac and Windows use Wi-Fi or Ethernet.**
+Manage your **Photonicat 2** from a phone or desktop. See active Wi-Fi networks, their profiles and public IPs as soon as you open the app. Check battery, speed and temperature, manage VPN connections, adjust the screen and fan, and read incoming SMS.
+
+**Android** connects over Bluetooth. **Mac and Windows** use Wi-Fi or Ethernet.
 
 <p align="center">
-<img src="docs/readme/current-status.png" width="30%" alt="Status demo">
-<img src="docs/readme/current-vpn.png" width="30%" alt="Current Direct / VPN controls">
-<img src="docs/readme/current-controls.png" width="30%" alt="Current screen and fan controls">
+<img src="docs/readme/current-status.png" width="30%" alt="Active networks and public IPs">
+<img src="docs/readme/current-vpn.png" width="30%" alt="Two Mihomo instances">
+<img src="docs/readme/current-controls.png" width="30%" alt="5 GHz access points">
 </p>
+
 > Sample Android screens with fictional data. The desktop version looks slightly different.
 
 ## Download
 
 | Device | Download |
 | --- | --- |
-| Android 12 or later | [APK 0.7.6 beta](https://github.com/svllvsxprod/photonicat-companion/releases/download/v0.7.6-beta.1/Photonicat-0.7.6-Android.apk) |
-| Apple Silicon Mac, macOS 12 or later | [DMG 0.7.7 beta](https://github.com/svllvsxprod/photonicat-companion/releases/download/v0.7.7-beta.1/Photonicat-0.7.7-beta.1-macOS-AppleSilicon.dmg) |
-| Windows x64 | [Installer 0.7.7 beta](https://github.com/svllvsxprod/photonicat-companion/releases/download/v0.7.7-beta.1/Photonicat-0.7.7-Windows-x64-Setup.exe) |
+| Android 12 or later | [APK 0.8.0 beta](https://github.com/svllvsxprod/photonicat-companion/releases/download/v0.8.0-beta.1/Photonicat-0.8.0-Android.apk) |
+| Apple Silicon Mac, macOS 12 or later | [DMG 0.8.0 beta](https://github.com/svllvsxprod/photonicat-companion/releases/download/v0.8.0-beta.1/Photonicat-0.8.0-beta.1-macOS-AppleSilicon.dmg) |
+| Windows x64 | [Installer 0.8.0 beta](https://github.com/svllvsxprod/photonicat-companion/releases/download/v0.8.0-beta.1/Photonicat-0.8.0-Windows-x64-Setup.exe) |
 
-[All release files](https://github.com/svllvsxprod/photonicat-companion/releases/tag/v0.7.7-beta.1), including portable Windows ZIP, source and checksums. This is a test release: APK uses a test certificate, Windows EXE is unsigned, and Mac uses an Apple development signature without notarization. Your system may show a warning. iPhone is not supported yet.
+[All release files](https://github.com/svllvsxprod/photonicat-companion/releases/tag/v0.8.0-beta.1), including portable Windows ZIP, source and checksums. This is a test release: APK uses a test certificate, Windows EXE is unsigned, and Mac uses an Apple development signature without notarization. Your system may show a warning. iPhone is not supported yet.
 
-**New in 0.7.7 for Mac and Windows.** The setup wizard can tune VPN performance on a Photonicat 2 using Ethernet WAN. This works with both new and existing Companion installations.
+**New in 0.8.0** • Give a second 5 GHz network its own Mihomo server. The tab bar floats above the content. Android adds haptic feedback and improved Bluetooth reconnection.
 
 ## Install the app
 
@@ -32,6 +35,25 @@ Photonicat Companion helps you manage your **Photonicat 2** without opening a co
 **Windows.** Run the EXE installer. The app appears in the system tray near the clock, sometimes inside the hidden-icons menu. Click the cat to open it. For the portable ZIP, extract the whole archive and run `photonicat.exe`.
 
 **Android.** Download and open the APK on your phone. If prompted, allow installation from that browser or file manager. Install updates over your existing app. If Android reports a signature conflict, save your router key before considering an uninstall.
+
+## Updating an existing installation
+
+Install the app over your current version. A second network and public IP display also require the new router service. Pairing again only retrieves the existing key.
+
+<details>
+<summary>Update a stock 0.7.6 or 0.7.7 service over SSH</summary>
+
+Download the [router update](https://github.com/svllvsxprod/photonicat-companion/releases/download/v0.8.0-beta.1/Photonicat-0.8.0-Router.pyz) and check its SHA-256 against the release’s `SHA256SUMS`. Open a terminal in the download directory. Replace `ROUTER` with the local IP of your Photonicat. Run one command at a time. Stop before `--apply` if the check reports an error or a modified file.
+
+```sh
+scp -O Photonicat-0.8.0-Router.pyz root@ROUTER:/root/
+ssh root@ROUTER "python3 /root/Photonicat-0.8.0-Router.pyz --check"
+ssh root@ROUTER "python3 /root/Photonicat-0.8.0-Router.pyz --apply"
+```
+
+The updater compares installed files with the original release, backs up changed files in `/root/photonicat-update-…` and restarts only the control service. It keeps the pairing key and VPN profiles. A failed startup check triggers file restoration. Allow the app to reconnect. This procedure excludes custom or manual installations.
+
+</details>
 
 ## Set up your router for the first time
 
@@ -95,7 +117,7 @@ Android controls the router over Bluetooth, so it does not need a Wi-Fi connecti
 
 | Tab | What it shows or controls |
 | --- | --- |
-| Status («Состояние») | Battery, temperature, speed, CPU and memory usage. |
+| Status («Состояние») | Active networks, profiles, public IPv4 addresses, battery, speed and load. |
 | Devices («Устройства») | Router clients. A saved DHCP lease does not always mean a client is online. |
 | VPN | Subscriptions, profiles, server selection and connection modes. |
 | Router («Роутер») | Wi-Fi, screen, fan and app settings. |
@@ -106,6 +128,18 @@ In VPN, select a Mihomo server or AmneziaWG profile and the primary core. Each c
 Separating Wi-Fi and LAN into different networks can briefly interrupt the connection. The desktop app will look for the router again. Allow a little time after switching Wi-Fi ↔ Ethernet, and keep at least one working path to the router. A command whose reply was lost is not repeated automatically; check whether it took effect first.
 
 **Startup:** Router → Desktop app («Приложение на компьютере») → Start at login («Запускать при входе в систему»). The Mac toggle is available on macOS 13 or later; Windows also offers it during installation. Closing the panel leaves the app in the menu bar/tray. Use **Quit («Завершить»)** in the icon menu to exit completely.
+
+## Two 5 GHz networks with different servers
+
+1. Add a subscription in **VPN**. Choose VPN and Mihomo for your primary network. All connections using the primary core share this server, including LAN in VPN mode.
+2. Open **Router → Second network («Вторая сеть · 5 ГГц»)**. Enter a different name, a password of 8–63 printable ASCII characters and a separate server. Tap **Create («Создать»)**. Both networks may briefly disconnect during setup.
+3. In **VPN → Mihomo 2**, change servers, check the exit or tap **Pause («Приостановить»)**. Pausing leaves the second network visible without internet access. The main network keeps running.
+
+<p align="center"><img src="docs/readme/wifi-create.png" width="290" alt="Creating the second 5 GHz network"></p>
+
+This requires a compatible PCIe card with one primary 5 GHz access point. Both networks share one radio channel and its available bandwidth. The second network uses its own Mihomo instance and blocks access if the tunnel fails.
+
+To check each public IPv4 address, the router sends an HTTPS request to Cloudflare through the corresponding connection. Successful results are cached for 90 seconds. Unavailable addresses are left blank.
 
 ## Troubleshooting
 
@@ -118,17 +152,7 @@ Separating Wi-Fi and LAN into different networks can briefly interrupt the conne
 | Modem is detected but has no internet | SIM, APN and operator registration in the router's own interface. |
 | VPN has no internet | Selected server, subscription expiry and profile format. The kill switch deliberately blocks access when the tunnel fails. |
 
-**If Bluetooth disappears after a reboot but desktop control still works:** the service in 0.7.5-beta.1 could start before the Bluetooth adapter and never retry. The 0.7.6 installers include the fix for new router installations. Updating the phone or desktop app alone does not replace an existing router service; pairing again reads its existing key.
-
-For temporary recovery, open Terminal in your router's web interface and run:
-
-```sh
-/etc/init.d/photonicat-companion restart
-```
-
-This restarts Companion control only, not the modem, Wi-Fi or VPN cores. It is a temporary workaround for the old service; the service bundled with 0.7.6 addresses startup recovery. An authenticated Samsung Bluetooth connection was verified after applying the fix; another reboot of the live router was not tested.
-
-**Legacy Direct IPv6 startup:** source includes bounded waiting for a late network interface. Its startup worker finishes after synchronization; it does not need to keep running. This maintenance fix is separate from app version 0.7.6 and must be applied to an existing router service separately.
+If the second network is missing, check the router service version and the primary 5 GHz access point on the PCIe card.
 
 When reporting a problem, include the app version, operating system, connection type and error text. Remove keys, passwords, subscription links and VPN configurations.
 
@@ -136,7 +160,7 @@ When reporting a problem, include the app version, operating system, connection 
 
 This is an independent app, not an official Photonicat product. No owner's keys, subscriptions or live-router settings are included. GearUP has been removed from the app.
 
-Version 0.7.6 passed 39 Flutter tests, 56 Python tests, code analysis and build checks. The Bluetooth retry tests cover a late adapter, cancellation and cleanup after failed initialization. An authenticated Bluetooth connection was verified on Samsung after fixing the live router. Windows installation, hidden startup and uninstall were checked in the build environment. A factory-fresh router setup, another live router reboot and real Windows networking were not verified. The custom control protocol has not received an independent audit.
+0.8.0 passed 51 Flutter tests and 108 Python tests. Checks covered Samsung Bluetooth, Mac launch, Windows installation, startup and uninstall in CI, plus two concurrent Mihomo instances on the router. The updater was tested on copies of the 0.7.6 and 0.7.7 files. Factory setup, dual Wi-Fi under load and a real Windows connection to the router remain unverified. The control protocol has not been independently audited.
 
 <details>
 <summary>For developers: builds and tests</summary>

@@ -420,6 +420,14 @@ def cleanup():
         run('ip', fam, 'rule', 'del', 'pref', SOCKET_MARK, 'fwmark', SOCKET_MARK, 'table', 'main', check=False)
 
 
+# Existing installations can run without the optional exit DNS policy.
+if (ROOT / 'ipv4-exits.json').exists():
+    from exit_family import on_selection
+    select_engine = on_selection(select_engine)
+    select_awg = on_selection(select_awg)
+    select_node = on_selection(select_node)
+
+
 if __name__ == '__main__':
     try:
         action = sys.argv[1]
